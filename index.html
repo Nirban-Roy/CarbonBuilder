@@ -1,0 +1,600 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CarbonBuilder</title>
+<style>
+:root{--bg:#f4f7f5;--card:#fff;--line:#dbe5df;--text:#17251f;--soft:#5b6d64;--accent:#0a7d57}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.5 "Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--text)}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;padding:10px 18px;background:var(--card);border-bottom:1px solid var(--line)}
+header b{font-size:1.2rem;margin-right:auto}
+nav{display:flex;flex-wrap:wrap;gap:6px}
+button,.btn{background:var(--accent);color:#fff;border:1px solid var(--accent);border-radius:8px;padding:7px 14px;font:600 .88rem "Segoe UI",sans-serif;cursor:pointer}
+button.alt,nav button{background:#fff;color:var(--text);border-color:var(--line)}
+nav button.on{background:#e3f3ec;border-color:var(--accent);color:var(--accent)}
+button:disabled{opacity:.4;cursor:default}
+main{max-width:1150px;margin:0 auto;padding:16px}
+section[hidden]{display:none}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:14px}
+h2{font-size:1.05rem;margin:0 0 10px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.two>.card{margin:0}
+@media(max-width:800px){.two{grid-template-columns:1fr}}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+label{font-size:.8rem;color:var(--soft);display:block}
+input,select{background:#fff;border:1px solid var(--line);border-radius:7px;padding:6px 8px;font:inherit;max-width:100%}
+input[type=number]{width:92px}
+.scroll{overflow:auto;max-height:56vh}
+table{width:100%;border-collapse:collapse;font-size:.86rem}
+th,td{padding:5px 8px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+th{position:sticky;top:0;background:#eef4f1}
+td.n,th.n{text-align:right}
+.big{font-size:2rem;font-weight:700;color:var(--accent)}
+.stats{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-bottom:14px}
+.stats .card{margin:0;flex:1 1 220px;max-width:300px;text-align:center}
+@media(max-width:600px){.stats .card{flex-basis:100%;max-width:none}}.stats span{font-size:.8rem;color:var(--soft)}.stats div{font-size:1.35rem;font-weight:700}
+.bar{display:grid;grid-template-columns:minmax(90px,38%) 1fr 108px;gap:8px;align-items:center;font-size:.83rem;margin:4px 0}
+.bar i{display:block;height:13px;background:var(--accent);border-radius:4px;min-width:2px}
+.bar em{font-style:normal;text-align:right;color:var(--soft)}
+.drop{border:2px dashed var(--line);border-radius:12px;padding:26px;text-align:center;color:var(--soft)}
+.drop.over{border-color:var(--accent);background:#e3f3ec}
+.status{color:var(--soft);font-size:.88rem}.error{color:#b3261e}
+svg{width:100%;height:auto;background:#fbfdfc;border:1px solid var(--line);border-radius:8px}
+svg text{font:11px "Segoe UI",sans-serif;fill:var(--soft)}
+@media print{header nav,button,#sec-model,#sec-materials{display:none!important}section[hidden]{display:block!important}.scroll{max-height:none}}
+</style>
+</head>
+<body>
+<header>
+  <b>🌱 CarbonBuilder</b>
+  <nav>
+    <button data-tab="model" class="on">1 Model</button>
+    <button data-tab="materials" disabled>2 Materials</button>
+    <button data-tab="results" disabled>3 Carbon</button>
+    <button data-tab="optimise" disabled>4 Optimise</button>
+  </nav>
+</header>
+<main>
+
+<section id="sec-model">
+  <div class="card">
+    <h2>Load a building model</h2>
+    <div class="drop" id="drop">
+      <p>Drop an <b>.obj</b>, <b>.gltf</b>, <b>.glb</b> or simple <b>.ifc</b> file here</p>
+      <div class="row" style="justify-content:center">
+        <label>Model units<select id="units"><option value="1">metres</option><option value="0.01">centimetres</option><option value="0.001">millimetres</option></select></label>
+        <input type="file" id="file" accept=".obj,.gltf,.glb,.ifc">
+        <button id="sample">Use the sample building</button>
+      </div>
+    </div>
+    <p class="status" id="state">Your file stays in this browser. Nothing is uploaded.</p>
+    <p class="status">Name each object after what it is (wall, slab, floor, roof, column, beam, window, door, ceiling) so it is recognised. You can change the type later.</p>
+  </div>
+</section>
+
+<section id="sec-materials" hidden>
+  <div class="card">
+    <h2>Elements and materials</h2>
+    <p class="status">Size is the thickness of walls, slabs, roofs, windows and doors, or the side of a square column or beam section. Changing it changes the volume.</p>
+    <div class="scroll"><table>
+      <thead><tr><th>Name</th><th>Type</th><th class="n">Face m² / length m</th><th class="n">Size mm</th><th>Material</th><th class="n">Volume m³</th><th class="n">kgCO₂e</th></tr></thead>
+      <tbody id="elements"></tbody>
+    </table></div>
+  </div>
+  <button id="to-results">See the carbon result</button>
+</section>
+
+<section id="sec-results" hidden>
+  <div class="card row">
+    <label>Transport distance (km)<input type="number" id="km" value="50" min="0"></label>
+    <label>Site waste (%)<input type="number" id="waste" value="5" min="0" max="50"></label>
+    <label>Floor area for intensity (m²)<input type="number" id="gfa" min="0"></label>
+    <button class="alt" id="csv">Download CSV</button>
+    <button class="alt" onclick="print()">Print / save PDF</button>
+  </div>
+  <div class="stats" id="stats"></div>
+  <div class="two">
+    <div class="card"><h2>By material</h2><div id="by-material"></div></div>
+    <div class="card"><h2>By element type</h2><div id="by-type"></div></div>
+    <div class="card"><h2>By life-cycle stage (EN 15978)</h2><div id="by-stage"></div></div>
+    <div class="card"><h2>Ten largest elements</h2><div id="by-element"></div></div>
+  </div>
+</section>
+
+<section id="sec-optimise" hidden>
+  <div class="card">
+    <h2>Find better material choices</h2>
+    <p class="status">Each material uses its own typical size for the job (for example a CLT wall is thinner than a brick wall, a steel section far smaller than a concrete one). This is early-design guidance, not structural or thermal design.</p>
+    <div class="row">
+      <label>Priority: cost ← → carbon<input type="range" id="priority" min="0" max="100" value="100"></label>
+      <button id="run">Run optimisation</button>
+      <button class="alt" id="apply" disabled>Apply chosen design</button>
+      <span class="status" id="opt-state"></span>
+    </div>
+  </div>
+  <div class="stats" id="opt-stats"></div>
+  <div class="two">
+    <div class="card"><h2>Carbon against cost</h2><div id="plot"></div></div>
+    <div class="card"><h2>Method comparison</h2><div class="scroll"><table id="methods"></table></div></div>
+  </div>
+  <div class="card" style="margin-top:14px"><h2>Changes in the chosen design</h2><div class="scroll"><table id="changes"></table></div></div>
+</section>
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const fmt = (v, d = 0) => v.toLocaleString("en-GB", { maximumFractionDigits: d, minimumFractionDigits: d });
+const node = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
+const row = (cells, tag = "td") => { const tr = node("tr"); tr.append(...cells.map((c) => { if (c instanceof Node) { const td = node(tag); td.append(c); return td; } return node(tag, c, typeof c === "string" && /^-?[\d,.]+%?$/.test(c) ? "n" : ""); })); return tr; };
+
+// Materials: [name, density kg/m3, cost USD/m3, A1-A3 kgCO2e per kg]. Representative values based on ICE v3.0.
+const MATERIALS = {
+  concrete: ["Concrete RC30", 2400, 120, 0.142], concrete_hs: ["Concrete, high strength", 2450, 165, 0.165],
+  concrete_light: ["Concrete, lightweight", 1800, 155, 0.18], concrete_low: ["Low-carbon concrete (50% GGBS)", 2380, 140, 0.073],
+  steel: ["Steel section (BOF)", 7850, 6800, 1.55], steel_recycled: ["Steel section, recycled (EAF)", 7850, 6500, 0.8],
+  brick: ["Brick, solid clay", 1700, 280, 0.24], brick_perf: ["Brick, perforated clay", 1500, 260, 0.21],
+  block: ["Concrete block", 1900, 140, 0.1], block_aac: ["AAC block", 600, 175, 0.3],
+  clt: ["Cross-laminated timber", 480, 950, 0.43], glulam: ["Glulam", 480, 1250, 0.51], timber: ["Softwood, kiln dried", 470, 620, 0.263],
+  gypsum: ["Gypsum plasterboard", 800, 240, 0.39], gypsum_fibre: ["Gypsum-fibre board", 1100, 380, 0.5], wood_fibre: ["Wood-fibre board", 200, 220, 0.42],
+  glass2: ["Double glazing", 2500, 9500, 1.44], glass3: ["Triple glazing", 2500, 13800, 1.55],
+  door_timber: ["Solid timber door", 720, 2400, 0.4], door_steel: ["Steel door, insulated", 7850, 9200, 1.55], door_alu: ["Aluminium door", 2700, 7800, 6.5],
+};
+
+// Allowed materials per element type with a typical size: plates in mm of thickness, columns and beams in
+// relative section area. The first entry is the default. Doors use a leaf-equivalent thickness.
+const OPTIONS = {
+  wall: { brick_perf: 230, brick: 230, block: 200, block_aac: 200, concrete: 200, concrete_low: 200, clt: 120 },
+  slab: { concrete: 200, concrete_low: 200, concrete_light: 220, concrete_hs: 180, clt: 220 },
+  floor: { concrete: 150, concrete_low: 150, clt: 180 },
+  roof: { concrete: 150, concrete_low: 150, concrete_light: 170, clt: 160 },
+  column: { concrete: 1, concrete_hs: 0.85, steel: 0.1, steel_recycled: 0.1, glulam: 1.3 },
+  beam: { concrete: 1, concrete_hs: 0.85, steel: 0.08, steel_recycled: 0.08, glulam: 1.2 },
+  ceiling: { gypsum: 12.5, gypsum_fibre: 12.5, wood_fibre: 25 },
+  window: { glass2: 8, glass3: 12 },
+  door: { door_timber: 44, door_steel: 8, door_alu: 12 },
+  other: { concrete: 100, steel: 100, timber: 100 },
+};
+const LINEAR = ["column", "beam"];
+// Steel deck, tiles and single-material "other" parts are not swapped by the optimiser.
+const FIXED = ["other"];
+
+let elements = [], chosen = null;
+
+// ---------- geometry ----------
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+function typeFromName(name) {
+  const n = name.toLowerCase();
+  const rules = [["window", /window|glaz/], ["door", /door/], ["column", /column|pillar|\bcol[_ -]/], ["beam", /beam/], ["roof", /roof/], ["ceiling", /ceiling/], ["wall", /wall/], ["slab", /slab/], ["floor", /floor/]];
+  return (rules.find(([, r]) => r.test(n)) || ["other"])[0];
+}
+
+// Measure one object from its triangles (metres).
+function measure(name, tris) {
+  const origin = tris[0][0];
+  let volume = 0, surface = 0;
+  const groups = [], min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+  for (const t of tris) {
+    const [a, b, c] = t.map((p) => sub(p, origin));
+    volume += dot(a, cross(b, c)) / 6;
+    const n = cross(sub(b, a), sub(c, a)), len = Math.hypot(...n), area = len / 2;
+    surface += area;
+    for (const p of t) for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k], p[k]); max[k] = Math.max(max[k], p[k]); }
+    if (!len) continue;
+    const unit = n.map((v) => v / len);
+    const g = groups.find((x) => Math.abs(dot(x.n, unit)) > 0.995);
+    if (g) g.area += area; else groups.push({ n: unit, area });
+  }
+  volume = Math.abs(volume);
+  const main = groups.sort((a, b) => b.area - a.area)[0];
+  const dims = [0, 1, 2].map((k) => max[k] - min[k]);
+  return { name, volume, surface, mainArea: main ? main.area : surface, dims };
+}
+
+// Turn measurements into an element: a quantity (face area or length) and a size in mm.
+function makeElement(m, type) {
+  const el = { name: m.name, type, measure: m };
+  const solid = m.volume > 1e-6 && m.volume / m.surface > 5e-4;
+  if (LINEAR.includes(type)) {
+    el.quantity = Math.max(...m.dims);
+    el.size = solid ? Math.sqrt(m.volume / el.quantity) * 1000 : 300;
+  } else if (solid) {
+    el.quantity = m.mainArea / 2;                    // the two large faces
+    el.size = (m.volume / el.quantity) * 1000;
+  } else {                                           // a single surface with no thickness
+    el.quantity = m.surface;
+    el.size = OPTIONS[type][Object.keys(OPTIONS[type])[0]];
+  }
+  el.material = Object.keys(OPTIONS[type])[0];
+  el.original = { material: el.material, size: el.size };
+  return el;
+}
+
+const volumeOf = (el, size = el.size) => el.quantity * (LINEAR.includes(el.type) ? (size / 1000) ** 2 : size / 1000);
+
+// Size needed if the element is rebuilt in another material, relative to what it is now.
+function sizeFor(el, material) {
+  const table = OPTIONS[el.type], base = el.original;
+  if (material === base.material) return base.size;
+  const ratio = table[material] / table[base.material];
+  return base.size * (LINEAR.includes(el.type) ? Math.sqrt(ratio) : ratio);
+}
+
+function impact(el, material = el.material, size = el.size) {
+  const [, density, price, factor] = MATERIALS[material];
+  const volume = volumeOf(el, size), mass = volume * density;
+  const a13 = mass * factor, a4 = mass * Math.max(0, +$("km").value) * 0.0001, a5 = (a13 + a4) * Math.max(0, +$("waste").value) / 100;
+  return { volume, mass, a13, a4, a5, carbon: a13 + a4 + a5, cost: volume * price };
+}
+
+// ---------- file readers: each returns [{name, tris}] ----------
+function readObj(text) {
+  const v = [], parts = new Map();
+  let current = "object";
+  for (const line of text.split(/\r?\n/)) {
+    const p = line.trim().split(/\s+/);
+    if (p[0] === "v") v.push([+p[1], +p[2], +p[3]]);
+    else if (p[0] === "o" || p[0] === "g") current = p.slice(1).join(" ") || "object";
+    else if (p[0] === "f") {
+      const ids = p.slice(1).map((t) => { const i = parseInt(t, 10); return i < 0 ? v.length + i : i - 1; });
+      if (!parts.has(current)) parts.set(current, []);
+      for (let i = 1; i < ids.length - 1; i++) {
+        const tri = [v[ids[0]], v[ids[i]], v[ids[i + 1]]];
+        if (tri.every(Boolean)) parts.get(current).push(tri);
+      }
+    }
+  }
+  return [...parts].map(([name, tris]) => ({ name, tris }));
+}
+
+async function readGltf(buffer, isBinary) {
+  let json, binary;
+  if (isBinary) {
+    const view = new DataView(buffer);
+    let at = 12;
+    while (at < buffer.byteLength) {
+      const length = view.getUint32(at, true), kind = view.getUint32(at + 4, true), chunk = buffer.slice(at + 8, at + 8 + length);
+      if (kind === 0x4e4f534a) json = JSON.parse(new TextDecoder().decode(chunk)); else binary = chunk;
+      at += 8 + length;
+    }
+  } else json = JSON.parse(new TextDecoder().decode(buffer));
+  const buffers = await Promise.all((json.buffers || []).map(async (b) => {
+    if (!b.uri) return binary;
+    if (!b.uri.startsWith("data:")) throw new Error("This glTF needs a separate .bin file. Export it as .glb instead.");
+    return (await fetch(b.uri)).arrayBuffer();
+  }));
+  function read(index) {
+    const a = json.accessors[index], view = json.bufferViews[a.bufferView], data = new DataView(buffers[view.buffer]);
+    const width = a.type === "VEC3" ? 3 : 1, bytes = { 5121: 1, 5123: 2, 5125: 4, 5126: 4 }[a.componentType];
+    const step = view.byteStride || width * bytes, start = (view.byteOffset || 0) + (a.byteOffset || 0);
+    const get = { 5121: (o) => data.getUint8(o), 5123: (o) => data.getUint16(o, true), 5125: (o) => data.getUint32(o, true), 5126: (o) => data.getFloat32(o, true) }[a.componentType];
+    return Array.from({ length: a.count }, (_, i) => width === 1 ? get(start + i * step) : [0, 1, 2].map((k) => get(start + i * step + k * bytes)));
+  }
+  const apply = (steps, p) => steps.reduce((point, s) => {
+    if (s.matrix) { const m = s.matrix; return [0, 1, 2].map((r) => m[r] * point[0] + m[r + 4] * point[1] + m[r + 8] * point[2] + m[r + 12]); }
+    let q = point.map((v, k) => v * (s.scale ? s.scale[k] : 1));
+    if (s.rotation) { const [x, y, z, w] = s.rotation, u = [x, y, z], t = cross(u, q).map((v) => 2 * v), c = cross(u, t); q = q.map((v, k) => v + w * t[k] + c[k]); }
+    return q.map((v, k) => v + (s.translation ? s.translation[k] : 0));
+  }, p);
+  const out = [];
+  function walk(i, parents) {
+    const n = json.nodes[i], steps = [n, ...parents];
+    if (n.mesh !== undefined) {
+      const mesh = json.meshes[n.mesh], tris = [];
+      for (const prim of mesh.primitives) {
+        if (prim.mode !== undefined && prim.mode !== 4) continue;
+        const points = read(prim.attributes.POSITION).map((p) => apply(steps, p));
+        const ids = prim.indices !== undefined ? read(prim.indices) : points.map((_, k) => k);
+        for (let k = 0; k + 2 < ids.length; k += 3) tris.push([points[ids[k]], points[ids[k + 1]], points[ids[k + 2]]]);
+      }
+      out.push({ name: n.name || mesh.name || "object " + (out.length + 1), tris });
+    }
+    (n.children || []).forEach((c) => walk(c, steps));
+  }
+  const children = new Set((json.nodes || []).flatMap((n) => n.children || []));
+  (json.nodes || []).forEach((_, i) => children.has(i) || walk(i, []));
+  return out;
+}
+
+// Simple IFC: elements shaped as an extruded rectangle. Each is returned as an equivalent box.
+function readIfc(text) {
+  const entities = new Map();
+  for (const m of text.matchAll(/#(\d+)\s*=\s*([A-Z0-9_]+)\s*\(([\s\S]*?)\)\s*;/gi)) entities.set(m[1], [m[2].toUpperCase(), m[3]]);
+  const args = (s) => { const out = []; let depth = 0, quote = false, cur = ""; for (const ch of s) { if (ch === "'") quote = !quote; if (!quote && ch === "(") depth++; if (!quote && ch === ")") depth--; if (ch === "," && !depth && !quote) { out.push(cur.trim()); cur = ""; } else cur += ch; } out.push(cur.trim()); return out; };
+  const types = { IFCWALL: "wall", IFCWALLSTANDARDCASE: "wall", IFCSLAB: "slab", IFCCOLUMN: "column", IFCBEAM: "beam", IFCROOF: "roof", IFCWINDOW: "window", IFCDOOR: "door" };
+  const mm = /IFCSIUNIT\([^)]*\.MILLI\.[^)]*\.METRE\./i.test(text) ? 0.001 : 1;
+  const out = [];
+  let skipped = 0;
+  for (const [, [kind, body]] of entities) {
+    if (!types[kind]) continue;
+    const queue = [...body.matchAll(/#(\d+)/g)].map((m) => m[1]), seen = new Set();
+    let size = null;
+    while (queue.length && !size && seen.size < 300) {
+      const id = queue.shift();
+      if (seen.has(id) || !entities.has(id)) continue;
+      seen.add(id);
+      const [t, a] = entities.get(id);
+      if (t === "IFCEXTRUDEDAREASOLID") {
+        const parts = args(a), profile = entities.get(parts[0].slice(1));
+        if (profile && profile[0] === "IFCRECTANGLEPROFILEDEF") { const p = args(profile[1]); size = [+p[3] * mm, +p[4] * mm, +parts[3] * mm]; }
+      } else queue.push(...[...a.matchAll(/#(\d+)/g)].map((m) => m[1]));
+    }
+    // A file without a unit statement: no part of a building is over 100 m thick or wide, so read those as mm.
+    if (size && mm === 1 && !/IFCSIUNIT\([^)]*\.METRE\./i.test(text) && size.some((v) => v > 100)) size = size.map((v) => v / 1000);
+    if (size && size.every((v) => v > 0)) {
+      const name = (args(body)[2] || "").replace(/'/g, "") || types[kind];
+      out.push({ name, type: types[kind], tris: box(0, 0, 0, ...size) });
+    } else skipped++;
+  }
+  out.skipped = skipped;
+  return out;
+}
+
+function box(x, y, z, dx, dy, dz) {
+  const p = (i, j, k) => [x + i * dx, y + j * dy, z + k * dz];
+  const quad = (a, b, c, d) => [[a, b, c], [a, c, d]];
+  return [
+    ...quad(p(0, 0, 0), p(0, 1, 0), p(1, 1, 0), p(1, 0, 0)), ...quad(p(0, 0, 1), p(1, 0, 1), p(1, 1, 1), p(0, 1, 1)),
+    ...quad(p(0, 0, 0), p(1, 0, 0), p(1, 0, 1), p(0, 0, 1)), ...quad(p(0, 1, 0), p(0, 1, 1), p(1, 1, 1), p(1, 1, 0)),
+    ...quad(p(0, 0, 0), p(0, 0, 1), p(0, 1, 1), p(0, 1, 0)), ...quad(p(1, 0, 0), p(1, 1, 0), p(1, 1, 1), p(1, 0, 1)),
+  ];
+}
+
+function sampleBuilding() {
+  const parts = [], add = (name, ...b) => parts.push({ name, tris: box(...b) });
+  add("Ground slab", 0, 0, -0.2, 12, 8, 0.2);
+  for (let floor = 0; floor < 3; floor++) {
+    const z = floor * 3, n = floor + 1;
+    add(`Wall south ${n}`, 0, 0, z, 12, 0.23, 2.8); add(`Wall north ${n}`, 0, 7.77, z, 12, 0.23, 2.8);
+    add(`Wall west ${n}`, 0, 0.23, z, 0.23, 7.54, 2.8); add(`Wall east ${n}`, 11.77, 0.23, z, 0.23, 7.54, 2.8);
+    for (const [i, x] of [0.3, 5.85, 11.4].entries()) for (const [j, y] of [0.3, 7.4].entries()) add(`Column ${n}-${i * 2 + j + 1}`, x, y, z, 0.3, 0.3, 2.8);
+    add(`Beam south ${n}`, 0, 0.3, z + 2.5, 12, 0.23, 0.3); add(`Beam north ${n}`, 0, 7.47, z + 2.5, 12, 0.23, 0.3);
+    add(`Window south ${n}`, 2, -0.01, z + 1, 4, 0.008, 1.4); add(`Window north ${n}`, 6, 8.01, z + 1, 4, 0.008, 1.4);
+    if (floor < 2) add(`Floor slab ${n}`, 0, 0, z + 2.8, 12, 8, 0.2);
+  }
+  add("Entrance door", 8, -0.05, 0, 1, 0.044, 2.1);
+  add("Roof", 0, 0, 8.8, 12, 8, 0.15);
+  return parts;
+}
+
+// ---------- loading ----------
+function load(parts, scale, note = "") {
+  const list = parts.filter((p) => p.tris.length).map((p) => {
+    const tris = scale === 1 ? p.tris : p.tris.map((t) => t.map((v) => v.map((x) => x * scale)));
+    return makeElement(measure(p.name, tris), p.type || typeFromName(p.name));
+  });
+  if (!list.length) throw new Error("No building parts were found in this file.");
+  elements = list;
+  chosen = null;
+  const floors = list.filter((e) => ["slab", "floor"].includes(e.type)).reduce((s, e) => s + e.quantity, 0);
+  $("gfa").value = floors ? Math.round(floors) : "";
+  $("state").textContent = `${list.length} elements loaded. ${note}`;
+  $("state").className = "status";
+  document.querySelectorAll("nav button").forEach((b) => (b.disabled = false));
+  for (const id of ["opt-stats", "plot", "methods", "changes"]) $(id).replaceChildren();
+  $("apply").disabled = true;
+  drawElements();
+  show("materials");
+}
+
+async function openFile(file) {
+  if (!file) return;
+  try {
+    const ext = file.name.split(".").pop().toLowerCase(), scale = +$("units").value;
+    if (file.size > 30e6) throw new Error("Please use a file smaller than 30 MB.");
+    if (ext === "obj") load(readObj(await file.text()), scale);
+    else if (ext === "gltf" || ext === "glb") load(await readGltf(await file.arrayBuffer(), ext === "glb"), scale);
+    else if (ext === "ifc") { const parts = readIfc(await file.text()); load(parts, 1, parts.skipped ? `${parts.skipped} IFC elements with other shapes were skipped.` : ""); }
+    else throw new Error("Use an .obj, .gltf, .glb or .ifc file.");
+  } catch (error) { $("state").textContent = error.message; $("state").className = "status error"; show("model"); }
+}
+
+// ---------- screens ----------
+function show(tab) {
+  document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
+  document.querySelectorAll("main section").forEach((s) => (s.hidden = s.id !== "sec-" + tab));
+  if (tab === "results") drawResults();
+}
+
+function select(options, value, onchange) {
+  const s = node("select");
+  s.append(...options.map(([v, label]) => { const o = node("option", label); o.value = v; return o; }));
+  s.value = value;
+  s.onchange = () => onchange(s.value);
+  return s;
+}
+
+function drawElements() {
+  $("elements").replaceChildren(...elements.map((el, i) => {
+    const type = select(Object.keys(OPTIONS).map((t) => [t, t]), el.type, (t) => { elements[i] = { ...makeElement(el.measure, t) }; drawElements(); });
+    const material = select(Object.keys(OPTIONS[el.type]).map((m) => [m, MATERIALS[m][0]]), el.material, (m) => { el.size = sizeFor(el, m); el.material = m; drawElements(); });
+    const size = node("input");
+    size.type = "number"; size.min = 1; size.value = +el.size.toFixed(1);
+    size.onchange = () => { const v = +size.value; if (v > 0) { el.size = v; el.original = { material: el.material, size: v }; } drawElements(); };
+    const i_ = impact(el);
+    return row([el.name, type, fmt(el.quantity, 2), size, material, fmt(i_.volume, 3), fmt(i_.carbon)]);
+  }));
+}
+
+function bars(target, entries, total) {
+  const top = Math.max(...entries.map(([, v]) => v), 1e-9);
+  $(target).replaceChildren(...entries.map(([name, value]) => {
+    const line = node("div", undefined, "bar"), fill = node("i");
+    fill.style.width = (value / top) * 100 + "%";
+    const holder = node("span"); holder.append(fill);
+    line.append(node("span", name), holder, node("em", `${fmt(value)} · ${fmt((value / (total || 1)) * 100, 1)}%`));
+    return line;
+  }));
+}
+
+function totals(list = elements) {
+  const sum = { carbon: 0, cost: 0, mass: 0, a13: 0, a4: 0, a5: 0, material: {}, type: {} };
+  for (const el of list) {
+    const i = impact(el);
+    for (const k of ["carbon", "cost", "mass", "a13", "a4", "a5"]) sum[k] += i[k];
+    sum.material[MATERIALS[el.material][0]] = (sum.material[MATERIALS[el.material][0]] || 0) + i.carbon;
+    sum.type[el.type] = (sum.type[el.type] || 0) + i.carbon;
+  }
+  return sum;
+}
+
+function stats(target, items) {
+  $(target).replaceChildren(...items.map(([label, value]) => { const c = node("div", undefined, "card"); c.append(node("span", label), node("div", value)); return c; }));
+}
+
+function drawResults() {
+  const t = totals(), area = +$("gfa").value, sorted = (o) => Object.entries(o).sort((a, b) => b[1] - a[1]);
+  stats("stats", [["Embodied carbon (A1–A5)", `${fmt(t.carbon / 1000, 1)} tCO₂e`], ["Per floor area", area > 0 ? `${fmt(t.carbon / area)} kgCO₂e/m²` : "enter an area"], ["Material mass", `${fmt(t.mass / 1000, 1)} t`], ["Material cost (indicative)", `$${fmt(t.cost)}`]]);
+  bars("by-material", sorted(t.material), t.carbon);
+  bars("by-type", sorted(t.type), t.carbon);
+  bars("by-stage", [["A1–A3 product", t.a13], ["A4 transport", t.a4], ["A5 site waste", t.a5]], t.carbon);
+  bars("by-element", elements.map((e) => [e.name, impact(e).carbon]).sort((a, b) => b[1] - a[1]).slice(0, 10), t.carbon);
+}
+
+// ---------- optimisation: minimise carbon and cost ----------
+function problem() {
+  return elements.map((el) => (FIXED.includes(el.type) ? [el.material] : Object.keys(OPTIONS[el.type])).map((m) => {
+    const size = sizeFor(el, m), i = impact(el, m, size);
+    return { material: m, size, carbon: i.carbon, cost: i.cost };
+  }));
+}
+const evaluate = (space, x) => x.reduce((s, v, i) => [s[0] + space[i][v].carbon, s[1] + space[i][v].cost], [0, 0]);
+const dominates = (a, b) => a[0] <= b[0] && a[1] <= b[1] && (a[0] < b[0] || a[1] < b[1]);
+
+function seeded(seed) { return () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t ^= t + Math.imul(t ^ (t >>> 7), 61 | t); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
+// Exact: every element is independent, so a weighted best can be chosen element by element.
+function bestForWeight(space, w, scale) {
+  return space.map((options) => options.reduce((best, o, k) => {
+    const score = (o2) => w * (o2.carbon / scale[0]) + (1 - w) * (o2.cost / scale[1]) + 1e-9 * (o2.carbon / scale[0] + o2.cost / scale[1]);
+    return score(o) < score(options[best]) ? k : best;
+  }, 0));
+}
+
+function front(points) { return points.filter((p, i) => !points.some((q, j) => dominates(q.f, p.f) || (j < i && q.f[0] === p.f[0] && q.f[1] === p.f[1]))); }
+
+function nsga2(space, rnd, size = 80, generations = 150) {
+  const n = space.length, pick = (i) => Math.floor(rnd() * space[i].length);
+  const make = (x) => ({ x, f: evaluate(space, x) });
+  let pop = Array.from({ length: size }, () => make(space.map((_, i) => pick(i))));
+  const rank = (list) => {
+    let rest = list.slice(), level = 0;
+    const ordered = [];
+    while (rest.length) {
+      const layer = rest.filter((p) => !rest.some((q) => dominates(q.f, p.f)));
+      for (const p of layer) { p.rank = level; p.crowd = 0; }
+      for (const k of [0, 1]) {
+        layer.sort((a, b) => a.f[k] - b.f[k]);
+        const span = layer[layer.length - 1].f[k] - layer[0].f[k] || 1;
+        layer[0].crowd = layer[layer.length - 1].crowd = Infinity;
+        for (let i = 1; i < layer.length - 1; i++) layer[i].crowd += (layer[i + 1].f[k] - layer[i - 1].f[k]) / span;
+      }
+      ordered.push(...layer.sort((a, b) => b.crowd - a.crowd));
+      rest = rest.filter((p) => !layer.includes(p));
+      level++;
+    }
+    return ordered;
+  };
+  pop = rank(pop);
+  const parent = () => { const a = Math.floor(rnd() * size), b = Math.floor(rnd() * size); return pop[Math.min(a, b)]; };
+  for (let g = 0; g < generations; g++) {
+    const kids = Array.from({ length: size }, () => {
+      const a = parent().x, b = parent().x;
+      return make(Array.from({ length: n }, (_, i) => (rnd() < 1 / n ? pick(i) : rnd() < 0.5 ? a[i] : b[i])));
+    });
+    pop = rank(pop.concat(kids)).slice(0, size);
+  }
+  return front(pop);
+}
+
+function randomSearch(space, rnd, count = 12080) {
+  let best = [];
+  for (let k = 0; k < count; k++) {
+    const x = space.map((o) => Math.floor(rnd() * o.length)), f = evaluate(space, x);
+    if (!best.some((q) => dominates(q.f, f))) best = best.filter((q) => !dominates(f, q.f)).concat({ x, f });
+  }
+  return best;
+}
+
+function optimise() {
+  const space = problem(), now = evaluate(space, elements.map((el, i) => space[i].findIndex((o) => o.material === el.material)));
+  const scale = [now[0] || 1, now[1] || 1];
+  const solve = (w) => { const x = bestForWeight(space, w, scale); return { x, f: evaluate(space, x) }; };
+  const methods = [];
+  const timed = (name, fn) => { const t0 = performance.now(), result = fn(); methods.push({ name, result, ms: performance.now() - t0 }); return result; };
+  const exact = timed("Exact (element by element)", () => front(Array.from({ length: 201 }, (_, k) => solve(k / 200))));
+  timed("NSGA-II (genetic algorithm)", () => nsga2(space, seeded(42)));
+  timed("Random search", () => randomSearch(space, seeded(7)));
+  const w = +$("priority").value / 100;
+  chosen = { space, pick: solve(w), now };
+
+  stats("opt-stats", [["Current", `${fmt(now[0] / 1000, 1)} tCO₂e · $${fmt(now[1])}`], ["Chosen design", `${fmt(chosen.pick.f[0] / 1000, 1)} tCO₂e · $${fmt(chosen.pick.f[1])}`], ["Carbon change", `${fmt(((chosen.pick.f[0] - now[0]) / now[0]) * 100, 1)}%`], ["Cost change", `${fmt(((chosen.pick.f[1] - now[1]) / now[1]) * 100, 1)}%`]]);
+  const best = Math.min(...exact.map((p) => p.f[0]));
+  $("methods").replaceChildren(row(["Method", "Lowest tCO₂e", "Above true best", "Time ms"], "th"), ...methods.map((m) => {
+    const low = Math.min(...m.result.map((p) => p.f[0]));
+    return row([m.name, fmt(low / 1000, 2), `${fmt(((low - best) / best) * 100, 2)}%`, fmt(m.ms)]);
+  }));
+  drawPlot(methods, chosen);
+  const changes = elements.map((el, i) => [el, space[i][chosen.pick.x[i]]]).filter(([el, o]) => el.material !== o.material);
+  $("changes").replaceChildren(row(["Element", "From", "To", "New size mm", "kgCO₂e saved"], "th"), ...changes.map(([el, o]) => row([el.name, MATERIALS[el.material][0], MATERIALS[o.material][0], fmt(o.size, 1), fmt(impact(el).carbon - o.carbon)])));
+  $("apply").disabled = !changes.length;
+  $("opt-state").textContent = changes.length ? `${changes.length} elements would change.` : "The current design is already the best for this priority.";
+}
+
+function drawPlot(methods, c) {
+  const NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg");
+  const add = (tag, attrs, text) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text) e.textContent = text; svg.append(e); return e; };
+  const all = methods.flatMap((m) => m.result.map((p) => p.f)).concat([c.now]);
+  const range = (k) => { const v = all.map((f) => f[k]), lo = Math.min(...v), hi = Math.max(...v); return [lo, hi - lo || 1]; };
+  const [cx, cw] = range(0), [ky, kh] = range(1);
+  const x = (v) => 50 + ((v - cx) / cw) * 430, y = (v) => 250 - ((v - ky) / kh) * 225;
+  svg.setAttribute("viewBox", "0 0 500 300");
+  const colours = ["#0a7d57", "#1e66d0", "#c9ccd1"];
+  methods.slice().reverse().forEach((m, r) => { const i = methods.length - 1 - r; m.result.forEach((p) => add("circle", { cx: x(p.f[0]), cy: y(p.f[1]), r: i ? 2.6 : 4, fill: colours[i] })); });
+  add("path", { d: `M${x(c.now[0]) - 6} ${y(c.now[1])}h12M${x(c.now[0])} ${y(c.now[1]) - 6}v12`, stroke: "#c0392b", "stroke-width": 3 });
+  add("circle", { cx: x(c.pick.f[0]), cy: y(c.pick.f[1]), r: 7, fill: "none", stroke: "#17251f", "stroke-width": 2 });
+  add("text", { x: 50, y: 270 }, `${fmt(cx / 1000, 1)} tCO₂e`);
+  add("text", { x: 480, y: 270, "text-anchor": "end" }, `${fmt((cx + cw) / 1000, 1)} tCO₂e`);
+  add("text", { x: 8, y: 20 }, `$${fmt(ky + kh)}`);
+  add("text", { x: 8, y: 250 }, `$${fmt(ky)}`);
+  add("text", { x: 50, y: 290 }, "● exact  ● NSGA-II  ● random  + current  ○ chosen");
+  $("plot").replaceChildren(svg);
+}
+
+// ---------- buttons ----------
+document.querySelectorAll("nav button").forEach((b) => (b.onclick = () => { if (b.dataset.tab === "materials") drawElements(); show(b.dataset.tab); }));
+$("file").onchange = (e) => { openFile(e.target.files[0]); e.target.value = ""; };
+$("sample").onclick = () => load(sampleBuilding(), 1, "Sample: a small three-storey building.");
+const drop = $("drop");
+drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
+drop.ondragleave = () => drop.classList.remove("over");
+drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); openFile(e.dataTransfer.files[0]); };
+$("to-results").onclick = () => show("results");
+$("km").onchange = $("waste").onchange = $("gfa").onchange = drawResults;
+$("run").onclick = () => { $("opt-state").textContent = "Working…"; setTimeout(optimise, 30); };
+$("priority").onchange = () => chosen && optimise();
+$("apply").onclick = () => {
+  elements.forEach((el, i) => { const o = chosen.space[i][chosen.pick.x[i]]; el.material = o.material; el.size = o.size; });
+  chosen = null;
+  $("apply").disabled = true;
+  $("opt-state").textContent = "Applied. See the Carbon tab.";
+  drawElements();
+};
+$("csv").onclick = () => {
+  // a leading = + - or @ would be read as a formula by spreadsheet programs
+  const quote = (v) => { let t = String(v); if (/^[=+\-@]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
+  const lines = [["Name", "Type", "Material", "Size mm", "Volume m3", "Mass kg", "A1-A3", "A4", "A5", "Total kgCO2e"], ...elements.map((e) => { const i = impact(e); return [e.name, e.type, MATERIALS[e.material][0], e.size.toFixed(1), i.volume.toFixed(3), i.mass.toFixed(0), i.a13.toFixed(1), i.a4.toFixed(1), i.a5.toFixed(1), i.carbon.toFixed(1)]; })];
+  const a = node("a");
+  a.href = URL.createObjectURL(new Blob([lines.map((l) => l.map(quote).join(",")).join("\r\n")], { type: "text/csv" }));
+  a.download = "carbon.csv";
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+</script>
+</body>
+</html>
